@@ -1,6 +1,6 @@
 # Content Intelligence Hub
 
-A semantic search and AI agent layer for marketing content that enables natural language discovery, intelligent analysis, and automated content repurposing.
+A demo to show Weaviate-based semantic search and AI agent layer for marketing content that enables natural language discovery, intelligent analysis, and automated content repurposing.
 
 ## 🎯 Features
 
@@ -344,15 +344,6 @@ pip install -r requirements.txt --upgrade
    - Repurpose in seconds, not hours
    - Built on Weaviate + LangGraph
 
-## 🚀 Future Enhancements
-
-- [ ] Live content ingestion (CMS, Google Drive, Notion)
-- [ ] Performance analytics integration (GA4, HubSpot)
-- [ ] Competitor content analysis
-- [ ] Multi-tenant support
-- [ ] Content calendar integration
-- [ ] Approval workflows
-- [ ] A/B testing suggestions
 
 ## 📄 License
 
