@@ -1,0 +1,181 @@
+# Content Intelligence Hub - Cursor AI Rules
+
+## Project Overview
+This is a semantic search and AI agent application for marketing content.
+Stack: Weaviate + Weaviate Query Agent + LangGraph + OpenAI + Streamlit
+
+## Code Style
+
+### Python
+- Use Python 3.11+ features
+- Type hints for all function parameters and returns
+- Docstrings for all public functions (Google style)
+- Use f-strings for string formatting
+- Prefer pathlib over os.path
+- Use pydantic for data validation
+
+### Imports
+- Standard library first
+- Third-party packages second
+- Local imports last
+- Separate each section with blank line
+
+### Error Handling
+- Use specific exception types
+- Log errors with context
+- Provide helpful error messages to users
+- Never expose API keys or secrets in errors
+
+### Streamlit
+- Use @st.cache_resource for expensive operations
+- Initialize session state early
+- Use st.spinner for long operations
+- Prefer st.columns for layout
+- Use expanders for optional content
+
+## Architecture
+
+### Agents
+- Query Agent: Uses Weaviate Query Agent for NL search
+- Repurpose Agent: Uses LangGraph for content generation
+- Agents are initialized once and cached
+- Agents run on-demand when triggered by user
+
+### File Structure
+```
+src/                - Application source code
+  app.py            - Streamlit UI entry point
+  config.py         - Configuration and env vars
+  auth.py           - Authentication module
+  weaviate_client.py - Weaviate connection
+  search.py         - Search functions
+  agents/
+    query_agent.py    - Weaviate Query Agent wrapper
+    repurpose_agent.py - LangGraph workflow
+    state.py          - LangGraph state schema
+    tools.py          - Generation tools
+scripts/            - CLI utilities
+  schema.py         - Collection schema management
+  ingest.py         - Data ingestion
+```
+
+### Data Flow
+1. User query → Query Agent → Weaviate → Results
+2. User selects content → Repurpose Agent → OpenAI → Generated content
+
+## Security
+
+### Secrets
+- Never hardcode API keys
+- Use environment variables or GCP Secret Manager
+- Use .env for local development only
+- Never commit .env files
+
+### Authentication
+- All pages require authentication
+- Use bcrypt for password hashing
+- Session cookies expire after 30 days
+- Support role-based access (admin, user)
+
+### AI Safety
+- Sanitize content before sending to LLM
+- Add warnings for generated content
+- Require human review before publishing
+- Log all AI operations for audit
+
+## Deployment
+
+### Local Development
+```bash
+source venv/bin/activate
+streamlit run src/app.py
+```
+
+### GCP Cloud Run
+```bash
+./deploy/deploy.sh
+```
+
+### Required Secrets (GCP Secret Manager)
+- weaviate-url
+- weaviate-api-key
+- openai-api-key
+- auth-secret-key
+- auth-admin-password
+- auth-user-password
+
+## Testing
+
+### Manual Testing
+- Test Query Agent: `python -m src.agents.query_agent "query"`
+- Test Repurpose Agent: `python -m src.agents.repurpose_agent <uuid> linkedin email`
+- Test Search: `python -m src.search "query"`
+
+### Key Test Cases
+1. Query with filters (persona, content_type)
+2. Generate all 4 formats
+3. Handle empty results
+4. Handle API errors
+5. Authentication flow
+
+## Common Patterns
+
+### Adding a New Format
+1. Add format to `src/agents/state.py` VALID_FORMATS
+2. Add generation function to `src/agents/tools.py`
+3. Add case in `generate_formats_node` in `src/agents/repurpose_agent.py`
+4. Add checkbox in UI (`src/app.py`)
+
+### Adding a New Filter
+1. Add property to schema (`scripts/schema.py`)
+2. Add filter function to `src/search.py`
+3. Update UI filters in `content_library_page`
+
+### Modifying Prompts
+- All prompts are in `src/agents/tools.py`
+- Each format has its own function
+- Prompts accept tone and custom_instructions parameters
+
+## Dependencies
+- weaviate-client[agents] - Weaviate with Query Agent
+- langgraph - Multi-step agent workflows
+- langchain-openai - LLM integration
+- streamlit - Web UI
+- streamlit-authenticator - Basic auth
+- google-cloud-secret-manager - GCP secrets
+
+## Performance
+
+### Caching
+- Weaviate client: @st.cache_resource
+- Query Agent: @st.cache_resource
+- Repurpose Agent: @st.cache_resource
+- Authenticator: @st.cache_resource
+
+### Optimization Tips
+- Use hybrid search (alpha=0.5) for best results
+- Limit search results (default: 10)
+- Truncate body content for analysis (2000 chars)
+- Lower temperature for summaries (0.3)
+
+## Troubleshooting
+
+### "Module not found"
+```bash
+pip install -r requirements.txt
+```
+
+### "Weaviate connection failed"
+- Check WEAVIATE_URL is correct
+- Check WEAVIATE_API_KEY is valid
+- Ensure cluster is running
+
+### "Collection not found"
+```bash
+python -m scripts.schema create
+```
+
+### "No results found"
+```bash
+python -m scripts.ingest  # Load sample data
+```

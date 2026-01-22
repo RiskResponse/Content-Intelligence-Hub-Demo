@@ -1,0 +1,45 @@
+# Git
+.git
+.gitignore
+
+# IDE
+.cursor
+.vscode
+.idea
+*.swp
+*.swo
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+venv/
+env/
+.env
+*.egg-info/
+.eggs/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Documentation (keep README for reference)
+docs/
+*.md
+!README.md
+
+# Development files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Local config (secrets should come from env)
+auth_config.yaml
+
+# Debug files
+debug*.py
+test*.py

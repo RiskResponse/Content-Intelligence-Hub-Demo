@@ -1,0 +1,19 @@
+# Core dependencies
+weaviate-client[agents]>=4.4.0
+langgraph>=0.0.40
+langchain>=0.1.0
+langchain-openai>=0.0.5
+openai>=1.10.0
+streamlit>=1.30.0
+python-dotenv>=1.0.0
+pydantic>=2.5.0
+
+# Additional utilities
+pandas>=2.0.0
+
+# Authentication
+streamlit-authenticator>=0.3.0
+bcrypt>=4.0.0
+
+# GCP deployment
+google-cloud-secret-manager>=2.16.0
