@@ -75,6 +75,7 @@ def validate_config():
         "WEAVIATE_URL": WEAVIATE_URL,
         "WEAVIATE_API_KEY": WEAVIATE_API_KEY,
         "OPENAI_API_KEY": OPENAI_API_KEY,
+        "AUTH_SECRET_KEY": AUTH_SECRET_KEY,
     }
     
     missing = [key for key, value in required_vars.items() if not value]
