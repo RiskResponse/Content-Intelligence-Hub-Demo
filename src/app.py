@@ -500,8 +500,8 @@ def content_library_page(client):
                         st.code(item['uuid'], language=None)
                         if st.button("♻️ Repurpose", key=f"lib_repurpose_{item['uuid']}"):
                             st.session_state.selected_content_id = item['uuid']
-                            # Switch to repurpose page
-                            st.info("Content selected! Switch to Repurpose page.")
+                            st.session_state.page_nav = "♻️ Repurpose"
+                            st.rerun()
         else:
             st.info("No content found with selected filters.")
     
