@@ -17,34 +17,50 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
 
 
+# Module-level path (patchable in tests)
+_AUTH_CONFIG_PATH = os.path.join(os.path.dirname(__file__), "auth_config.yaml")
+
+
+def _ensure_hashed(password: str) -> str:
+    """Return a bcrypt hash. Passes through values that are already hashed."""
+    if password.startswith("$2b$") or password.startswith("$2a$"):
+        return password
+    return hash_password(password)
+
+
+@st.cache_data(ttl=3600)
 def get_credentials() -> dict:
     """
-    Get user credentials from environment or config file.
-    
-    In production: Load from environment variables or Secret Manager
-    In development: Can use a local auth_config.yaml file
+    Get user credentials. Priority order:
+      1. Environment variables AUTH_ADMIN_PASSWORD / AUTH_USER_PASSWORD
+      2. auth_config.yaml (development fallback)
+      3. Hardcoded defaults with warning (local dev only)
+
+    Passwords from env vars may be plaintext or pre-hashed bcrypt.
+    Plaintext values are hashed automatically.
     """
-    # Check for credentials file first (development)
-    config_path = os.path.join(os.path.dirname(__file__), "auth_config.yaml")
-    
-    if os.path.exists(config_path):
-        with open(config_path, "r") as f:
-            return yaml.safe_load(f)
-    
-    # Default users from environment variables or hardcoded defaults
-    # In production, these should come from Secret Manager
-    admin_password = os.getenv("AUTH_ADMIN_PASSWORD")
-    user_password = os.getenv("AUTH_USER_PASSWORD")
-    
-    # If no passwords set, use defaults (for development only!)
-    if not admin_password:
-        admin_password = hash_password("admin123")  # Change in production!
-        print("⚠️ WARNING: Using default admin password. Set AUTH_ADMIN_PASSWORD in production!")
-    
-    if not user_password:
-        user_password = hash_password("user123")  # Change in production!
-        print("⚠️ WARNING: Using default user password. Set AUTH_USER_PASSWORD in production!")
-    
+    admin_password_raw = os.getenv("AUTH_ADMIN_PASSWORD")
+    user_password_raw = os.getenv("AUTH_USER_PASSWORD")
+
+    # Fall back to YAML only when no env vars are set
+    if not admin_password_raw and not user_password_raw:
+        if os.path.exists(_AUTH_CONFIG_PATH):
+            with open(_AUTH_CONFIG_PATH, "r") as f:
+                return yaml.safe_load(f)
+
+    # Resolve passwords — hash plaintext, pass through pre-hashed values
+    if admin_password_raw:
+        admin_password = _ensure_hashed(admin_password_raw)
+    else:
+        admin_password = hash_password("admin123")
+        print("⚠️  WARNING: Using default admin password. Set AUTH_ADMIN_PASSWORD in production!")
+
+    if user_password_raw:
+        user_password = _ensure_hashed(user_password_raw)
+    else:
+        user_password = hash_password("user123")
+        print("⚠️  WARNING: Using default user password. Set AUTH_USER_PASSWORD in production!")
+
     return {
         "credentials": {
             "usernames": {

@@ -19,3 +19,66 @@ def test_create_authenticator_raises_without_secret_key(monkeypatch):
     from src.auth import create_authenticator
     with pytest.raises(ValueError, match="AUTH_SECRET_KEY"):
         create_authenticator()
+
+
+def test_get_credentials_hashes_plaintext_env_password(monkeypatch):
+    """Plaintext passwords from env vars must be bcrypt-hashed before use."""
+    monkeypatch.setenv("AUTH_ADMIN_PASSWORD", "plaintextpassword")
+    monkeypatch.setenv("AUTH_USER_PASSWORD", "anotherplaintext")
+
+    import src.auth as auth_module
+    if hasattr(auth_module.get_credentials, "clear"):
+        auth_module.get_credentials.clear()
+
+    from src.auth import get_credentials
+    creds = get_credentials()
+    admin_pass = creds["credentials"]["usernames"]["admin"]["password"]
+    assert _is_bcrypt_hash(admin_pass), f"Expected bcrypt hash, got: {admin_pass}"
+
+
+def test_get_credentials_accepts_pre_hashed_env_password(monkeypatch):
+    """Pre-hashed bcrypt passwords from env vars must be passed through unchanged."""
+    pre_hashed = bcrypt.hashpw(b"mypassword", bcrypt.gensalt()).decode()
+    monkeypatch.setenv("AUTH_ADMIN_PASSWORD", pre_hashed)
+    monkeypatch.setenv("AUTH_USER_PASSWORD", pre_hashed)
+
+    import src.auth as auth_module
+    if hasattr(auth_module.get_credentials, "clear"):
+        auth_module.get_credentials.clear()
+
+    from src.auth import get_credentials
+    creds = get_credentials()
+    assert creds["credentials"]["usernames"]["admin"]["password"] == pre_hashed
+
+
+def test_get_credentials_env_vars_take_priority_over_yaml(monkeypatch, tmp_path):
+    """Env vars must take priority over auth_config.yaml."""
+    yaml_content = """
+credentials:
+  usernames:
+    admin:
+      name: YAML Admin
+      password: $2b$12$yaml_hash_here
+      email: yaml@example.com
+      role: admin
+cookie:
+  name: test_cookie
+  key: test_key
+  expiry_days: 1
+"""
+    yaml_file = tmp_path / "auth_config.yaml"
+    yaml_file.write_text(yaml_content)
+
+    monkeypatch.setenv("AUTH_ADMIN_PASSWORD", "envpassword")
+    monkeypatch.setenv("AUTH_USER_PASSWORD", "envpassword2")
+
+    import src.auth as auth_module
+    monkeypatch.setattr(auth_module, "_AUTH_CONFIG_PATH", str(yaml_file))
+
+    if hasattr(auth_module.get_credentials, "clear"):
+        auth_module.get_credentials.clear()
+
+    from src.auth import get_credentials
+    creds = get_credentials()
+    # Should use env var path, not YAML — admin name must be "Admin User" not "YAML Admin"
+    assert creds["credentials"]["usernames"]["admin"]["name"] == "Admin User"
