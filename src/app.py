@@ -172,7 +172,8 @@ def discovery_page(client, agent):
                     with col2:
                         if st.button("♻️ Repurpose This", key=f"repurpose_{item['uuid']}"):
                             st.session_state.selected_content_id = item['uuid']
-                            st.switch_page("app.py")  # Will redirect to repurpose via sidebar
+                            st.session_state.page_nav = "♻️ Repurpose"
+                            st.rerun()
         else:
             st.warning("No results found. Try refining your query.")
         
