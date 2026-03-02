@@ -72,6 +72,12 @@ def get_credentials() -> dict:
 
 def create_authenticator() -> stauth.Authenticate:
     """Create and return the authenticator instance."""
+    if not config.AUTH_SECRET_KEY:
+        raise ValueError(
+            "AUTH_SECRET_KEY environment variable is required.\n"
+            "Generate a secure key with:\n"
+            "  python -c \"import secrets; print(secrets.token_hex(32))\""
+        )
     auth_config = get_credentials()
     
     authenticator = stauth.Authenticate(

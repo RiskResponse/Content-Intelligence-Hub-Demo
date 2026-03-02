@@ -33,7 +33,7 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 # ============================================================================
 # Authentication Configuration
 # ============================================================================
-AUTH_SECRET_KEY = os.getenv("AUTH_SECRET_KEY", "default-dev-key-change-in-prod")
+AUTH_SECRET_KEY = os.getenv("AUTH_SECRET_KEY")  # Required — no default
 AUTH_COOKIE_NAME = os.getenv("AUTH_COOKIE_NAME", "content_intel_hub_auth")
 AUTH_COOKIE_EXPIRY_DAYS = int(os.getenv("AUTH_COOKIE_EXPIRY_DAYS", "30"))
 
