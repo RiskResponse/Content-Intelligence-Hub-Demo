@@ -22,13 +22,12 @@ _AUTH_CONFIG_PATH = os.path.join(os.path.dirname(__file__), "auth_config.yaml")
 
 
 def _ensure_hashed(password: str) -> str:
-    """Return a bcrypt hash. Passes through values that are already hashed."""
-    if password.startswith("$2b$") or password.startswith("$2a$"):
+    """Return a bcrypt hash. Passes through valid bcrypt hashes; hashes plaintext."""
+    if (password.startswith("$2b$") or password.startswith("$2a$")) and len(password) == 60:
         return password
     return hash_password(password)
 
 
-@st.cache_data(ttl=3600)
 def get_credentials() -> dict:
     """
     Get user credentials. Priority order:
@@ -42,11 +41,18 @@ def get_credentials() -> dict:
     admin_password_raw = os.getenv("AUTH_ADMIN_PASSWORD")
     user_password_raw = os.getenv("AUTH_USER_PASSWORD")
 
-    # Fall back to YAML only when no env vars are set
+    # Fall back to YAML only when neither env var is set
     if not admin_password_raw and not user_password_raw:
         if os.path.exists(_AUTH_CONFIG_PATH):
             with open(_AUTH_CONFIG_PATH, "r") as f:
                 return yaml.safe_load(f)
+
+    # If only one is set, that's a misconfiguration
+    if bool(admin_password_raw) != bool(user_password_raw):
+        raise ValueError(
+            "Both AUTH_ADMIN_PASSWORD and AUTH_USER_PASSWORD must be set together, "
+            "or neither should be set."
+        )
 
     # Resolve passwords — hash plaintext, pass through pre-hashed values
     if admin_password_raw:

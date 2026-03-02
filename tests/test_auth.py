@@ -27,13 +27,12 @@ def test_get_credentials_hashes_plaintext_env_password(monkeypatch):
     monkeypatch.setenv("AUTH_USER_PASSWORD", "anotherplaintext")
 
     import src.auth as auth_module
-    if hasattr(auth_module.get_credentials, "clear"):
-        auth_module.get_credentials.clear()
 
     from src.auth import get_credentials
     creds = get_credentials()
     admin_pass = creds["credentials"]["usernames"]["admin"]["password"]
     assert _is_bcrypt_hash(admin_pass), f"Expected bcrypt hash, got: {admin_pass}"
+    assert bcrypt.checkpw(b"plaintextpassword", admin_pass.encode()), "Hash does not match original password"
 
 
 def test_get_credentials_accepts_pre_hashed_env_password(monkeypatch):
@@ -43,8 +42,6 @@ def test_get_credentials_accepts_pre_hashed_env_password(monkeypatch):
     monkeypatch.setenv("AUTH_USER_PASSWORD", pre_hashed)
 
     import src.auth as auth_module
-    if hasattr(auth_module.get_credentials, "clear"):
-        auth_module.get_credentials.clear()
 
     from src.auth import get_credentials
     creds = get_credentials()
@@ -74,9 +71,6 @@ cookie:
 
     import src.auth as auth_module
     monkeypatch.setattr(auth_module, "_AUTH_CONFIG_PATH", str(yaml_file))
-
-    if hasattr(auth_module.get_credentials, "clear"):
-        auth_module.get_credentials.clear()
 
     from src.auth import get_credentials
     creds = get_credentials()
