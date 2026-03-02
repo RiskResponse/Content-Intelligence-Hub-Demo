@@ -8,6 +8,7 @@ import streamlit_authenticator as stauth
 import bcrypt
 import os
 import yaml
+from functools import wraps
 from typing import Optional, Tuple
 from src import config
 
@@ -196,6 +197,7 @@ def get_current_user() -> Optional[dict]:
 
 def require_auth(func):
     """Decorator to require authentication for a page/function."""
+    @wraps(func)
     def wrapper(*args, **kwargs):
         if not st.session_state.get("authentication_status"):
             st.error("🔒 Please log in to access this page")
@@ -207,6 +209,7 @@ def require_auth(func):
 def require_role(required_role: str):
     """Decorator to require a specific role."""
     def decorator(func):
+        @wraps(func)
         def wrapper(*args, **kwargs):
             user = get_current_user()
             if not user:

@@ -76,3 +76,39 @@ cookie:
     creds = get_credentials()
     # Should use env var path, not YAML — admin name must be "Admin User" not "YAML Admin"
     assert creds["credentials"]["usernames"]["admin"]["name"] == "Admin User"
+
+
+def test_require_auth_preserves_function_metadata(monkeypatch):
+    """require_auth must preserve the wrapped function's __name__ and __doc__."""
+    import unittest.mock as mock
+    monkeypatch.setattr("streamlit.session_state", {"authentication_status": True})
+
+    from src.auth import require_auth
+
+    @require_auth
+    def my_view_function():
+        """My view docstring."""
+        pass
+
+    assert my_view_function.__name__ == "my_view_function"
+    assert my_view_function.__doc__ == "My view docstring."
+
+
+def test_require_role_preserves_function_metadata(monkeypatch):
+    """require_role must preserve the wrapped function's __name__ and __doc__."""
+    import unittest.mock as mock
+    monkeypatch.setattr("streamlit.session_state", {
+        "authentication_status": True,
+        "username": "admin",
+        "name": "Admin User"
+    })
+
+    from src.auth import require_role
+
+    @require_role("admin")
+    def admin_only_view():
+        """Admin only docstring."""
+        pass
+
+    assert admin_only_view.__name__ == "admin_only_view"
+    assert admin_only_view.__doc__ == "Admin only docstring."
