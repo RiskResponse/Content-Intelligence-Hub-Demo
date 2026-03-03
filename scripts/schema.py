@@ -67,11 +67,13 @@ def get_collection_info(conn) -> dict:
             "SELECT EXISTS(SELECT 1 FROM information_schema.tables "
             "WHERE table_name='marketing_content')"
         )
-        exists = cur.fetchone()[0]
+        row = cur.fetchone()
+        exists = row["exists"] if isinstance(row, dict) else row[0]
         if not exists:
             return {"exists": False}
-        cur.execute("SELECT count(*) FROM marketing_content")
-        count = cur.fetchone()[0]
+        cur.execute("SELECT count(*) AS cnt FROM marketing_content")
+        row = cur.fetchone()
+        count = row["cnt"] if isinstance(row, dict) else row[0]
     return {"exists": True, "name": "marketing_content", "count": count}
 
 
