@@ -40,21 +40,7 @@ def get_pool():
         return _pool
 
     if db_connection_name and db_password:
-        from google.cloud.sql.connector import Connector
-
-        connector = Connector()
-
-        def getconn():
-            return connector.connect(
-                db_connection_name,
-                "pg8000",
-                user=db_user,
-                password=db_password,
-                db=db_name,
-            )
-
-        # Use the Cloud SQL connector to get connection params,
-        # then connect via psycopg for dict_row support
+        # Cloud Run provides Unix socket via --add-cloudsql-instances
         _pool = psycopg.connect(
             f"host=/cloudsql/{db_connection_name} "
             f"dbname={db_name} "
