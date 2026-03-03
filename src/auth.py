@@ -68,13 +68,13 @@ def get_credentials() -> dict:
         admin_password = _ensure_hashed(admin_password_raw)
     else:
         admin_password = hash_password("admin123")
-        print("⚠️  WARNING: Using default admin password. Set AUTH_ADMIN_PASSWORD in production!")
+        print("WARNING: Using default admin password. Set AUTH_ADMIN_PASSWORD in production!")
 
     if user_password_raw:
         user_password = _ensure_hashed(user_password_raw)
     else:
         user_password = hash_password("user123")
-        print("⚠️  WARNING: Using default user password. Set AUTH_USER_PASSWORD in production!")
+        print("WARNING: Using default user password. Set AUTH_USER_PASSWORD in production!")
 
     return {
         "credentials": {
@@ -162,7 +162,7 @@ def login_page(authenticator: stauth.Authenticate) -> Tuple[Optional[str], bool]
     col1, col2, col3 = st.columns([1, 2, 1])
     
     with col2:
-        st.title("🎯 Content Intelligence Hub")
+        st.title("Content Intelligence Hub")
         st.markdown("---")
         
         # Login widget
@@ -172,16 +172,16 @@ def login_page(authenticator: stauth.Authenticate) -> Tuple[Optional[str], bool]
         if st.session_state.get("authentication_status") is True:
             return st.session_state.get("username"), True
         elif st.session_state.get("authentication_status") is False:
-            st.error("❌ Username or password is incorrect")
+            st.error("Username or password is incorrect")
             return None, False
         else:
-            st.info("👋 Please enter your credentials to continue")
+            st.info("Please enter your credentials to continue")
             return None, False
 
 
 def logout_button(authenticator: stauth.Authenticate, location: str = "sidebar"):
     """Display logout button."""
-    authenticator.logout("🚪 Logout", location=location)
+    authenticator.logout("Logout", location=location)
 
 
 def get_current_user() -> Optional[dict]:
@@ -208,7 +208,7 @@ def require_auth(func):
     @wraps(func)
     def wrapper(*args, **kwargs):
         if not st.session_state.get("authentication_status"):
-            st.error("🔒 Please log in to access this page")
+            st.error("Please log in to access this page")
             st.stop()
         return func(*args, **kwargs)
     return wrapper
@@ -221,10 +221,10 @@ def require_role(required_role: str):
         def wrapper(*args, **kwargs):
             user = get_current_user()
             if not user:
-                st.error("🔒 Please log in to access this page")
+                st.error("Please log in to access this page")
                 st.stop()
             if user.get("role") != required_role and user.get("role") != "admin":
-                st.error(f"🚫 You need '{required_role}' role to access this page")
+                st.error(f"You need '{required_role}' role to access this page")
                 st.stop()
             return func(*args, **kwargs)
         return wrapper
