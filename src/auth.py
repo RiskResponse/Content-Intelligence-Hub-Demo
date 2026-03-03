@@ -22,13 +22,19 @@ def hash_password(password: str) -> str:
 _AUTH_CONFIG_PATH = os.path.join(os.path.dirname(__file__), "auth_config.yaml")
 
 
+def _is_bcrypt_hash(value: str) -> bool:
+    """Return True if value is a valid bcrypt hash ($2a$ or $2b$, length 60)."""
+    return (value.startswith("$2b$") or value.startswith("$2a$")) and len(value) == 60
+
+
 def _ensure_hashed(password: str) -> str:
     """Return a bcrypt hash. Passes through valid bcrypt hashes; hashes plaintext."""
-    if (password.startswith("$2b$") or password.startswith("$2a$")) and len(password) == 60:
+    if _is_bcrypt_hash(password):
         return password
     return hash_password(password)
 
 
+@st.cache_resource
 def get_credentials() -> dict:
     """
     Get user credentials. Priority order:
@@ -44,9 +50,11 @@ def get_credentials() -> dict:
 
     # Fall back to YAML only when neither env var is set
     if not admin_password_raw and not user_password_raw:
-        if os.path.exists(_AUTH_CONFIG_PATH):
+        try:
             with open(_AUTH_CONFIG_PATH, "r") as f:
                 return yaml.safe_load(f)
+        except FileNotFoundError:
+            pass
 
     # If only one is set, that's a misconfiguration
     if bool(admin_password_raw) != bool(user_password_raw):

@@ -3,9 +3,7 @@ import pytest
 import os
 import bcrypt
 
-
-def _is_bcrypt_hash(value: str) -> bool:
-    return value.startswith("$2b$") or value.startswith("$2a$")
+from src.auth import _is_bcrypt_hash
 
 
 def test_create_authenticator_raises_without_secret_key(monkeypatch):
@@ -26,9 +24,8 @@ def test_get_credentials_hashes_plaintext_env_password(monkeypatch):
     monkeypatch.setenv("AUTH_ADMIN_PASSWORD", "plaintextpassword")
     monkeypatch.setenv("AUTH_USER_PASSWORD", "anotherplaintext")
 
-    import src.auth as auth_module
-
     from src.auth import get_credentials
+    get_credentials.clear()
     creds = get_credentials()
     admin_pass = creds["credentials"]["usernames"]["admin"]["password"]
     assert _is_bcrypt_hash(admin_pass), f"Expected bcrypt hash, got: {admin_pass}"
@@ -41,9 +38,8 @@ def test_get_credentials_accepts_pre_hashed_env_password(monkeypatch):
     monkeypatch.setenv("AUTH_ADMIN_PASSWORD", pre_hashed)
     monkeypatch.setenv("AUTH_USER_PASSWORD", pre_hashed)
 
-    import src.auth as auth_module
-
     from src.auth import get_credentials
+    get_credentials.clear()
     creds = get_credentials()
     assert creds["credentials"]["usernames"]["admin"]["password"] == pre_hashed
 
@@ -73,6 +69,7 @@ cookie:
     monkeypatch.setattr(auth_module, "_AUTH_CONFIG_PATH", str(yaml_file))
 
     from src.auth import get_credentials
+    get_credentials.clear()
     creds = get_credentials()
     # Should use env var path, not YAML — admin name must be "Admin User" not "YAML Admin"
     assert creds["credentials"]["usernames"]["admin"]["name"] == "Admin User"
@@ -80,7 +77,6 @@ cookie:
 
 def test_require_auth_preserves_function_metadata(monkeypatch):
     """require_auth must preserve the wrapped function's __name__ and __doc__."""
-    import unittest.mock as mock
     monkeypatch.setattr("streamlit.session_state", {"authentication_status": True})
 
     from src.auth import require_auth
@@ -96,7 +92,6 @@ def test_require_auth_preserves_function_metadata(monkeypatch):
 
 def test_require_role_preserves_function_metadata(monkeypatch):
     """require_role must preserve the wrapped function's __name__ and __doc__."""
-    import unittest.mock as mock
     monkeypatch.setattr("streamlit.session_state", {
         "authentication_status": True,
         "username": "admin",

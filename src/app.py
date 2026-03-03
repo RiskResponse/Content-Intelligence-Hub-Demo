@@ -26,6 +26,7 @@ from src import search
 # Import authentication
 from src.auth import create_authenticator, login_page, logout_button, get_current_user
 
+_PAGE_REPURPOSE = "♻️ Repurpose"
 
 # Page configuration
 st.set_page_config(
@@ -172,7 +173,7 @@ def discovery_page(client, agent):
                     with col2:
                         if st.button("♻️ Repurpose This", key=f"repurpose_{item['uuid']}"):
                             st.session_state.selected_content_id = item['uuid']
-                            st.session_state.page_nav = "♻️ Repurpose"
+                            st.session_state.page_nav = _PAGE_REPURPOSE
                             st.rerun()
         else:
             st.warning("No results found. Try refining your query.")
@@ -500,7 +501,7 @@ def content_library_page(client):
                         st.code(item['uuid'], language=None)
                         if st.button("♻️ Repurpose", key=f"lib_repurpose_{item['uuid']}"):
                             st.session_state.selected_content_id = item['uuid']
-                            st.session_state.page_nav = "♻️ Repurpose"
+                            st.session_state.page_nav = _PAGE_REPURPOSE
                             st.rerun()
         else:
             st.info("No content found with selected filters.")
@@ -544,7 +545,7 @@ def main():
         # Page navigation
         page = st.radio(
             "Navigation",
-            ["🔍 Discovery", "♻️ Repurpose", "📚 Content Library"],
+            ["🔍 Discovery", _PAGE_REPURPOSE, "📚 Content Library"],
             key="page_nav"
         )
         
@@ -602,7 +603,7 @@ def main():
     # Route to selected page
     if page == "🔍 Discovery":
         discovery_page(client, query_agent)
-    elif page == "♻️ Repurpose":
+    elif page == _PAGE_REPURPOSE:
         repurpose_page(client, repurpose_agent)
     elif page == "📚 Content Library":
         content_library_page(client)
