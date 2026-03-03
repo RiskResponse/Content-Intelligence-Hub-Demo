@@ -224,3 +224,14 @@ def get_top_performers(conn, limit: int = 5) -> List[Dict[str, Any]]:
         cur.execute(sql, [limit])
         rows = cur.fetchall()
     return [_row_to_dict(row) for row in rows]
+
+
+def get_avg_performance(conn) -> float:
+    """Return average performance_score across all content."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT COALESCE(AVG(performance_score), 0) AS avg "
+            "FROM marketing_content"
+        )
+        row = cur.fetchone()
+    return float(row["avg"])
