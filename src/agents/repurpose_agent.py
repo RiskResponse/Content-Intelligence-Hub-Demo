@@ -2,14 +2,13 @@
 LangGraph-based content repurposing agent.
 
 Multi-step workflow:
-1. Fetch Source: Retrieve content from Weaviate
+1. Fetch Source: Retrieve content from database
 2. Analyze Content: Extract themes, tone, audience, CTAs
-3. Generate Formats: Create requested output formats in parallel
+3. Generate Formats: Create requested output formats
 4. Review & Refine: Quality check and ensure consistency
 """
 
 from typing import Dict, Any
-import weaviate
 from langgraph.graph import StateGraph, END
 from langchain_core.messages import HumanMessage
 
@@ -26,12 +25,12 @@ from .tools import (
 )
 
 
-def create_repurpose_agent(client: weaviate.WeaviateClient):
+def create_repurpose_agent(conn):
     """
     Create the content repurposing agent graph.
     
     Args:
-        client: Connected Weaviate client
+        conn: Database connection
         
     Returns:
         Compiled LangGraph workflow
@@ -39,12 +38,12 @@ def create_repurpose_agent(client: weaviate.WeaviateClient):
     # Define workflow nodes
     
     def fetch_source_node(state: RepurposeState) -> RepurposeState:
-        """Fetch source content from Weaviate."""
+        """Fetch source content from database."""
         print(f"📥 Fetching source content: {state['source_content_id']}")
         
         try:
             # Fetch the source content
-            content = get_content_by_id(client, state['source_content_id'])
+            content = get_content_by_id(conn, state['source_content_id'])
             
             if not content:
                 state['errors'].append(f"Content not found: {state['source_content_id']}")
@@ -53,7 +52,7 @@ def create_repurpose_agent(client: weaviate.WeaviateClient):
             state['source_content'] = content
             
             # Also fetch similar content for context
-            similar = get_similar_content(client, state['source_content_id'], limit=3)
+            similar = get_similar_content(conn, state['source_content_id'], limit=3)
             state['similar_content'] = similar
             
             state['current_step'] = 'fetch_complete'
@@ -242,8 +241,8 @@ def repurpose_content(
 if __name__ == "__main__":
     """CLI for testing the repurpose agent."""
     import sys
-    from src.weaviate_client import create_client, close_client
-    
+    from src.db import get_pool, close
+
     if len(sys.argv) < 3:
         print("Usage: python -m agents.repurpose_agent <content_id> <format1> [format2] ...")
         print("\nFormats: linkedin, email, twitter, summary")
@@ -254,7 +253,7 @@ if __name__ == "__main__":
     content_id = sys.argv[1]
     formats = sys.argv[2:]
     
-    client = create_client()
+    client = get_pool()
     
     try:
         # Create agent
@@ -286,4 +285,4 @@ if __name__ == "__main__":
         sys.exit(1)
     
     finally:
-        close_client(client)
+        close()

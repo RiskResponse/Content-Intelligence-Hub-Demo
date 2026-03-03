@@ -1,237 +1,178 @@
 """
-Data ingestion script for loading marketing content into Weaviate.
-Reads from sample_data/content.json and batch inserts with automatic vectorization.
+Data ingestion script for loading marketing content into PostgreSQL.
+Reads from sample_data/content.json, generates Voyage AI embeddings,
+and batch inserts with pgvector.
 """
 
 import json
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import List, Dict, Any
-import weaviate
-from weaviate.util import generate_uuid5
-from src.weaviate_client import create_client, close_client
+
+from src.db import get_pool, close
+from src.embeddings import embed_batch
 from src import config
 
 
 def load_sample_data(file_path: str = "sample_data/content.json") -> List[Dict[str, Any]]:
-    """
-    Load sample content from JSON file.
-    
-    Args:
-        file_path: Path to JSON file containing content array
-        
-    Returns:
-        List of content dictionaries
-        
-    Raises:
-        FileNotFoundError: If the file doesn't exist
-        json.JSONDecodeError: If the file is not valid JSON
-    """
+    """Load sample content from JSON file."""
     path = Path(file_path)
-    
     if not path.exists():
-        raise FileNotFoundError(
-            f"Sample data file not found: {file_path}\n"
-            "Please create sample_data/content.json with your marketing content."
-        )
-    
-    with open(path, 'r', encoding='utf-8') as f:
+        raise FileNotFoundError(f"Sample data file not found: {file_path}")
+
+    with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
-    
+
     if not isinstance(data, list):
         raise ValueError("JSON file must contain an array of content objects")
-    
+
     print(f"✓ Loaded {len(data)} content items from {file_path}")
     return data
 
 
 def validate_content(content: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Validate and normalize a content object.
-    
-    Args:
-        content: Raw content dictionary
-        
-    Returns:
-        Validated and normalized content dictionary
-        
-    Raises:
-        ValueError: If required fields are missing or invalid
-    """
-    required_fields = ['title', 'body', 'content_type']
-    missing = [field for field in required_fields if field not in content]
-    
+    """Validate and normalize a content object."""
+    required_fields = ["title", "body", "content_type"]
+    missing = [f for f in required_fields if f not in content]
     if missing:
         raise ValueError(f"Missing required fields: {', '.join(missing)}")
-    
-    # Convert created_at to datetime if it's a string
-    if 'created_at' in content and isinstance(content['created_at'], str):
+
+    if "created_at" in content and isinstance(content["created_at"], str):
         try:
-            content['created_at'] = datetime.fromisoformat(content['created_at'].replace('Z', '+00:00'))
-        except Exception as e:
-            print(f"⚠ Warning: Invalid date format for '{content['title']}': {e}")
-            content['created_at'] = datetime.now()
-    
-    # Ensure topics is a list
-    if 'topics' in content and not isinstance(content['topics'], list):
-        content['topics'] = [content['topics']]
-    
-    # Set defaults for optional fields
-    content.setdefault('summary', '')
-    content.setdefault('persona', 'general')
-    content.setdefault('funnel_stage', 'awareness')
-    content.setdefault('channel', 'website')
-    content.setdefault('topics', [])
-    content.setdefault('performance_score', 50)
-    content.setdefault('url', '')
-    content.setdefault('created_at', datetime.now())
-    
+            content["created_at"] = datetime.fromisoformat(
+                content["created_at"].replace("Z", "+00:00")
+            )
+        except Exception:
+            content["created_at"] = datetime.now()
+
+    if "topics" in content and not isinstance(content["topics"], list):
+        content["topics"] = [content["topics"]]
+
+    content.setdefault("summary", "")
+    content.setdefault("persona", "general")
+    content.setdefault("funnel_stage", "awareness")
+    content.setdefault("channel", "website")
+    content.setdefault("topics", [])
+    content.setdefault("performance_score", 50)
+    content.setdefault("url", "")
+    content.setdefault("created_at", datetime.now())
+
     return content
 
 
+def _deterministic_uuid(title: str) -> str:
+    """Generate deterministic UUID from title."""
+    return str(uuid.uuid5(uuid.NAMESPACE_DNS, title))
+
+
 def ingest_content(
-    client: weaviate.WeaviateClient,
-    content_items: List[Dict[str, Any]],
-    batch_size: int = 10
+    conn, content_items: List[Dict[str, Any]], batch_size: int = 10
 ) -> Dict[str, Any]:
-    """
-    Batch ingest content into Weaviate MarketingContent collection.
-    
-    Args:
-        client: Connected Weaviate client
-        content_items: List of content dictionaries
-        batch_size: Number of items to insert per batch
-        
-    Returns:
-        Dictionary with ingestion statistics
-    """
-    collection_name = config.MARKETING_CONTENT_COLLECTION
-    collection = client.collections.get(collection_name)
-    
+    """Batch ingest content with Voyage AI embeddings."""
     successful = 0
     failed = 0
     errors = []
-    
+
     print(f"\n📥 Starting ingestion of {len(content_items)} items...")
-    print(f"   Target collection: {collection_name}")
-    print(f"   Batch size: {batch_size}")
-    
-    # Use context manager for automatic batching
-    with collection.batch.dynamic() as batch:
-        for idx, content in enumerate(content_items, 1):
+
+    for i in range(0, len(content_items), batch_size):
+        batch = content_items[i : i + batch_size]
+        validated = []
+
+        for content in batch:
             try:
-                # Validate and normalize
-                validated_content = validate_content(content.copy())
-                
-                # Generate deterministic UUID based on title
-                # This allows re-running ingest without duplicates
-                uuid = generate_uuid5(validated_content['title'])
-                
-                # Add to batch
-                batch.add_object(
-                    properties=validated_content,
-                    uuid=uuid
-                )
-                
-                successful += 1
-                print(f"   [{idx}/{len(content_items)}] ✓ {validated_content['title'][:60]}")
-                
+                validated.append(validate_content(content.copy()))
             except Exception as e:
                 failed += 1
-                error_msg = f"Failed to ingest '{content.get('title', 'Unknown')}': {str(e)}"
-                errors.append(error_msg)
-                print(f"   [{idx}/{len(content_items)}] ✗ {error_msg}")
-    
-    # Summary
-    print(f"\n{'='*70}")
-    print(f"📊 Ingestion Summary:")
-    print(f"   Successful: {successful}")
-    print(f"   Failed: {failed}")
-    print(f"   Total: {len(content_items)}")
-    
-    if errors:
-        print(f"\n⚠ Errors:")
-        for error in errors[:5]:  # Show first 5 errors
-            print(f"   - {error}")
-        if len(errors) > 5:
-            print(f"   ... and {len(errors) - 5} more errors")
-    
-    return {
-        "successful": successful,
-        "failed": failed,
-        "total": len(content_items),
-        "errors": errors
-    }
+                errors.append(str(e))
+
+        if not validated:
+            continue
+
+        # Generate embeddings for the batch
+        texts = [
+            f"{c['title']} {c.get('summary', '')} {c['body']}" for c in validated
+        ]
+        try:
+            embeddings = embed_batch(texts)
+        except Exception as e:
+            failed += len(validated)
+            errors.append(f"Embedding error: {e}")
+            continue
+
+        # Insert batch
+        with conn.cursor() as cur:
+            for content, embedding in zip(validated, embeddings):
+                try:
+                    content_id = _deterministic_uuid(content["title"])
+                    cur.execute(
+                        """
+                        INSERT INTO marketing_content
+                            (id, title, body, summary, content_type, persona,
+                             funnel_stage, channel, topics, performance_score,
+                             url, created_at, embedding)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector)
+                        ON CONFLICT (id) DO UPDATE SET
+                            body = EXCLUDED.body,
+                            summary = EXCLUDED.summary,
+                            embedding = EXCLUDED.embedding
+                        """,
+                        [
+                            content_id,
+                            content["title"],
+                            content["body"],
+                            content.get("summary", ""),
+                            content["content_type"],
+                            content["persona"],
+                            content["funnel_stage"],
+                            content["channel"],
+                            content["topics"],
+                            content["performance_score"],
+                            content["url"],
+                            content["created_at"],
+                            str(embedding),
+                        ],
+                    )
+                    successful += 1
+                    print(f"  ✓ {content['title'][:60]}")
+                except Exception as e:
+                    failed += 1
+                    errors.append(f"Insert error for '{content['title']}': {e}")
+
+        conn.commit()
+
+    print(f"\n📊 Ingestion Summary: {successful} ok, {failed} failed")
+    return {"successful": successful, "failed": failed, "total": len(content_items), "errors": errors}
 
 
-def clear_collection(client: weaviate.WeaviateClient):
-    """
-    Clear all objects from the MarketingContent collection.
-    
-    WARNING: This will delete all data!
-    
-    Args:
-        client: Connected Weaviate client
-    """
-    collection_name = config.MARKETING_CONTENT_COLLECTION
-    
-    if not client.collections.exists(collection_name):
-        print(f"⚠ Collection '{collection_name}' does not exist.")
-        return
-    
-    try:
-        collection = client.collections.get(collection_name)
-        collection.data.delete_many(where=None)  # Delete all objects
-        print(f"✓ Cleared all objects from '{collection_name}'")
-    except Exception as e:
-        raise RuntimeError(f"Failed to clear collection: {str(e)}")
+def clear_collection(conn):
+    """Delete all rows from marketing_content."""
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM marketing_content")
+    conn.commit()
+    print("✓ All content deleted")
 
 
 if __name__ == "__main__":
-    """CLI for data ingestion."""
     import sys
-    
-    client = None
-    
+
+    command = sys.argv[1] if len(sys.argv) > 1 else "ingest"
+    file_path = sys.argv[2] if len(sys.argv) > 2 else "sample_data/content.json"
+
+    conn = get_pool()
     try:
-        # Parse command line arguments
-        command = sys.argv[1] if len(sys.argv) > 1 else "ingest"
-        file_path = sys.argv[2] if len(sys.argv) > 2 else "sample_data/content.json"
-        
-        # Connect to Weaviate
-        client = create_client()
-        
         if command == "ingest":
-            # Load and ingest data
-            content_items = load_sample_data(file_path)
-            result = ingest_content(client, content_items)
-            
-            # Exit with error if any failed
-            if result['failed'] > 0:
+            items = load_sample_data(file_path)
+            result = ingest_content(conn, items)
+            if result["failed"] > 0:
                 sys.exit(1)
-                
         elif command == "clear":
-            confirm = input("⚠ This will delete all content. Type 'yes' to confirm: ")
+            confirm = input("⚠ Delete all content? Type 'yes': ")
             if confirm.lower() == "yes":
-                clear_collection(client)
-            else:
-                print("Cancelled.")
-                
+                clear_collection(conn)
         else:
             print("Usage: python ingest.py [ingest|clear] [file_path]")
-            print("\nCommands:")
-            print("  ingest [file]  - Ingest content from JSON file (default: sample_data/content.json)")
-            print("  clear          - Clear all content from collection")
             sys.exit(1)
-    
-    except FileNotFoundError as e:
-        print(f"\n❌ Error: {e}")
-        sys.exit(1)
-    except Exception as e:
-        print(f"\n❌ Error: {e}")
-        import traceback
-        traceback.print_exc()
-        sys.exit(1)
     finally:
-        if client:
-            close_client(client)
+        close()

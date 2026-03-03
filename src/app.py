@@ -18,7 +18,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src import config
-from src.weaviate_client import create_client
+from src.db import get_pool
 from src.agents.query_agent import create_query_agent, discover_content
 from src.agents.repurpose_agent import create_repurpose_agent, repurpose_content
 from src import search
@@ -48,8 +48,8 @@ def get_authenticator():
 # Initialize session state
 def init_session_state():
     """Initialize session state variables."""
-    if 'weaviate_client' not in st.session_state:
-        st.session_state.weaviate_client = None
+    if 'db_conn' not in st.session_state:
+        st.session_state.db_conn = None
     if 'query_agent' not in st.session_state:
         st.session_state.query_agent = None
     if 'repurpose_agent' not in st.session_state:
@@ -64,32 +64,32 @@ def init_session_state():
 
 # Connection management
 @st.cache_resource
-def get_weaviate_client():
-    """Get or create Weaviate client (cached)."""
+def get_db_connection():
+    """Get database connection (cached)."""
     try:
         config.validate_config()
-        client = create_client()
-        return client
+        conn = get_pool()
+        return conn
     except Exception as e:
-        st.error(f"Failed to connect to Weaviate: {e}")
+        st.error(f"Failed to connect to database: {e}")
         return None
 
 
 @st.cache_resource
-def get_query_agent(_client):
+def get_query_agent(_conn):
     """Get or create Query Agent (cached)."""
     try:
-        return create_query_agent(_client)
+        return create_query_agent(_conn)
     except Exception as e:
         st.error(f"Failed to initialize Query Agent: {e}")
         return None
 
 
 @st.cache_resource
-def get_repurpose_agent(_client):
+def get_repurpose_agent(_conn):
     """Get or create Repurpose Agent (cached)."""
     try:
-        return create_repurpose_agent(_client)
+        return create_repurpose_agent(_conn)
     except Exception as e:
         st.error(f"Failed to initialize Repurpose Agent: {e}")
         return None
@@ -461,20 +461,16 @@ def content_library_page(client):
         st.markdown("### 📋 Content List")
         
         # Build filters
-        filters = None
-        from weaviate.classes.query import Filter
-        
+        filters = {}
         if filter_type != "All":
-            filters = Filter.by_property("content_type").equal(filter_type)
+            filters["content_type"] = filter_type
         if filter_persona != "All":
-            persona_filter = Filter.by_property("persona").equal(filter_persona)
-            filters = persona_filter if filters is None else filters & persona_filter
+            filters["persona"] = filter_persona
         if filter_stage != "All":
-            stage_filter = Filter.by_property("funnel_stage").equal(filter_stage)
-            filters = stage_filter if filters is None else filters & stage_filter
-        
+            filters["funnel_stage"] = filter_stage
+
         # Get content
-        result = search.list_all_content(client, limit=50, filters=filters)
+        result = search.list_all_content(client, limit=50, filters=filters or None)
         items = result['items']
         
         if items:
@@ -555,10 +551,10 @@ def main():
         st.markdown("### Connection Status")
         
         # Initialize clients
-        client = get_weaviate_client()
-        
+        client = get_db_connection()
+
         if client:
-            st.success("✓ Weaviate Connected")
+            st.success("✓ Database Connected")
             
             # Get collection info
             try:
@@ -586,12 +582,13 @@ def main():
             else:
                 st.error("✗ Repurpose Agent Failed")
         else:
-            st.error("✗ Weaviate Connection Failed")
+            st.error("✗ Database Connection Failed")
             st.stop()
         
         st.markdown("---")
         st.markdown("**Stack:**")
-        st.markdown("- Weaviate Cloud")
+        st.markdown("- Cloud SQL + pgvector")
+        st.markdown("- Voyage AI Embeddings")
         st.markdown("- OpenAI GPT-4o-mini")
         st.markdown("- LangGraph")
         st.markdown("- Streamlit")

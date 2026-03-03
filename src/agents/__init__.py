@@ -1,7 +1,7 @@
 """
 Agent modules for Content Intelligence Hub.
 
-- query_agent: Weaviate Query Agent for natural language content discovery
+- query_agent: LLM-based agent for natural language content discovery
 - repurpose_agent: LangGraph agent for content repurposing workflows
 - state: LangGraph state definitions
 - tools: LangGraph tools for content operations

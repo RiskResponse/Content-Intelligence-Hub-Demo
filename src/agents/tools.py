@@ -6,7 +6,6 @@ analyze it, and generate outputs in various formats.
 """
 
 from typing import Dict, Any, List, Optional
-import weaviate
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
 from src import config
@@ -24,40 +23,14 @@ def get_llm(temperature: float = None) -> ChatOpenAI:
     )
 
 
-def get_content_by_id(
-    client: weaviate.WeaviateClient,
-    content_id: str
-) -> Optional[Dict[str, Any]]:
-    """
-    Fetch full content from Weaviate by UUID.
-    
-    Args:
-        client: Connected Weaviate client
-        content_id: UUID of the content
-        
-    Returns:
-        Content dictionary or None if not found
-    """
-    return search.get_content_by_id(client, content_id)
+def get_content_by_id(conn, content_id: str) -> Optional[Dict[str, Any]]:
+    """Fetch content by UUID."""
+    return search.get_content_by_id(conn, content_id)
 
 
-def get_similar_content(
-    client: weaviate.WeaviateClient,
-    content_id: str,
-    limit: int = 3
-) -> List[Dict[str, Any]]:
-    """
-    Find similar content for context.
-    
-    Args:
-        client: Connected Weaviate client
-        content_id: UUID of the source content
-        limit: Number of similar items to return
-        
-    Returns:
-        List of similar content items
-    """
-    return search.get_similar_content(client, content_id, limit)
+def get_similar_content(conn, content_id: str, limit: int = 3) -> List[Dict[str, Any]]:
+    """Find similar content."""
+    return search.get_similar_content(conn, content_id, limit)
 
 
 def analyze_content(source_content: Dict[str, Any]) -> Dict[str, Any]:

@@ -1,222 +1,106 @@
 """
-Weaviate schema definition for MarketingContent collection.
+PostgreSQL schema management for MarketingContent table.
+Uses pgvector for vector search and tsvector for full-text search.
 """
 
-import weaviate
-from weaviate.classes.config import Configure, Property, DataType
-from src import config
+from src.db import get_pool, close
+
+CREATE_SQL = """
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE IF NOT EXISTS marketing_content (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    summary TEXT,
+    content_type TEXT,
+    persona TEXT,
+    funnel_stage TEXT,
+    channel TEXT,
+    topics TEXT[],
+    performance_score NUMERIC,
+    url TEXT,
+    created_at TIMESTAMPTZ,
+    embedding vector(512),
+    tsv tsvector GENERATED ALWAYS AS (
+        setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
+        setweight(to_tsvector('english', coalesce(summary, '')), 'B') ||
+        setweight(to_tsvector('english', coalesce(body, '')), 'C')
+    ) STORED
+);
+
+CREATE INDEX IF NOT EXISTS idx_content_embedding
+    ON marketing_content USING ivfflat (embedding vector_cosine_ops) WITH (lists = 10);
+CREATE INDEX IF NOT EXISTS idx_content_tsv
+    ON marketing_content USING gin(tsv);
+CREATE INDEX IF NOT EXISTS idx_content_type
+    ON marketing_content(content_type);
+CREATE INDEX IF NOT EXISTS idx_content_persona
+    ON marketing_content(persona);
+CREATE INDEX IF NOT EXISTS idx_content_funnel
+    ON marketing_content(funnel_stage);
+"""
+
+DROP_SQL = "DROP TABLE IF EXISTS marketing_content CASCADE;"
 
 
-def create_schema(client: weaviate.WeaviateClient):
-    """
-    Create the MarketingContent collection in Weaviate with proper schema.
-    
-    The collection includes:
-    - Text properties: title, body, summary, content_type, persona, funnel_stage, channel, url
-    - Array property: topics
-    - Numeric property: performance_score
-    - Date property: created_at
-    - Vectorization: OpenAI text-embedding-3-small on title, body, and summary
-    
-    Args:
-        client: Connected Weaviate client instance
-    """
-    collection_name = config.MARKETING_CONTENT_COLLECTION
-    
-    # Check if collection already exists
-    if client.collections.exists(collection_name):
-        print(f"⚠ Collection '{collection_name}' already exists. Skipping creation.")
-        return
-    
-    try:
-        # Create collection with OpenAI vectorization
-        client.collections.create(
-            name=collection_name,
-            description="Marketing content collection with semantic search capabilities",
-            
-            # Configure Weaviate vectorization
-            vectorizer_config=Configure.Vectorizer.text2vec_weaviate(
-                model=config.EMBEDDING_MODEL,
-                vectorize_collection_name=False,
-            ),
-            
-            # Configure generative search (for Query Agent)
-            generative_config=Configure.Generative.openai(
-                model=config.LLM_MODEL
-            ),
-            
-            properties=[
-                Property(
-                    name="title",
-                    data_type=DataType.TEXT,
-                    description="Content title or headline",
-                    vectorize_property_name=False,
-                    skip_vectorization=False,  # Include in vectorization
-                ),
-                Property(
-                    name="body",
-                    data_type=DataType.TEXT,
-                    description="Full content body",
-                    vectorize_property_name=False,
-                    skip_vectorization=False,  # Include in vectorization
-                ),
-                Property(
-                    name="summary",
-                    data_type=DataType.TEXT,
-                    description="Short summary or description",
-                    vectorize_property_name=False,
-                    skip_vectorization=False,  # Include in vectorization
-                ),
-                Property(
-                    name="content_type",
-                    data_type=DataType.TEXT,
-                    description="Type: blog, case_study, email, social_post, landing_page, whitepaper",
-                    vectorize_property_name=False,
-                    skip_vectorization=True,  # Metadata, don't vectorize
-                ),
-                Property(
-                    name="persona",
-                    data_type=DataType.TEXT,
-                    description="Target persona: cto, cfo, developer, marketing_leader, etc.",
-                    vectorize_property_name=False,
-                    skip_vectorization=True,
-                ),
-                Property(
-                    name="funnel_stage",
-                    data_type=DataType.TEXT,
-                    description="Funnel stage: awareness, consideration, decision, retention",
-                    vectorize_property_name=False,
-                    skip_vectorization=True,
-                ),
-                Property(
-                    name="channel",
-                    data_type=DataType.TEXT,
-                    description="Distribution channel: website, linkedin, email, twitter, youtube",
-                    vectorize_property_name=False,
-                    skip_vectorization=True,
-                ),
-                Property(
-                    name="topics",
-                    data_type=DataType.TEXT_ARRAY,
-                    description="Array of topic tags",
-                    vectorize_property_name=False,
-                    skip_vectorization=True,
-                ),
-                Property(
-                    name="performance_score",
-                    data_type=DataType.NUMBER,
-                    description="Engagement/performance metric (0-100)",
-                    vectorize_property_name=False,
-                    skip_vectorization=True,
-                ),
-                Property(
-                    name="url",
-                    data_type=DataType.TEXT,
-                    description="Source URL",
-                    vectorize_property_name=False,
-                    skip_vectorization=True,
-                ),
-                Property(
-                    name="created_at",
-                    data_type=DataType.DATE,
-                    description="Publication date",
-                    vectorize_property_name=False,
-                    skip_vectorization=True,
-                ),
-            ]
+def create_schema(conn):
+    """Create the marketing_content table and indexes."""
+    with conn.cursor() as cur:
+        cur.execute(CREATE_SQL)
+    conn.commit()
+    print("✓ Schema created (marketing_content table + indexes)")
+
+
+def delete_schema(conn):
+    """Drop the marketing_content table."""
+    with conn.cursor() as cur:
+        cur.execute(DROP_SQL)
+    conn.commit()
+    print("✓ Schema deleted (marketing_content table dropped)")
+
+
+def get_collection_info(conn) -> dict:
+    """Get table info including row count."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT EXISTS(SELECT 1 FROM information_schema.tables "
+            "WHERE table_name='marketing_content')"
         )
-        
-        print(f"✓ Collection '{collection_name}' created successfully")
-        print(f"  - Vectorizer: Weaviate ({config.EMBEDDING_MODEL})")
-        print(f"  - Generative: {config.LLM_MODEL}")
-        print(f"  - Properties: 11 (3 vectorized: title, body, summary)")
-        
-    except Exception as e:
-        raise RuntimeError(f"Failed to create collection: {str(e)}")
-
-
-def delete_schema(client: weaviate.WeaviateClient):
-    """
-    Delete the MarketingContent collection from Weaviate.
-    
-    WARNING: This will delete all data in the collection!
-    
-    Args:
-        client: Connected Weaviate client instance
-    """
-    collection_name = config.MARKETING_CONTENT_COLLECTION
-    
-    if not client.collections.exists(collection_name):
-        print(f"⚠ Collection '{collection_name}' does not exist. Nothing to delete.")
-        return
-    
-    try:
-        client.collections.delete(collection_name)
-        print(f"✓ Collection '{collection_name}' deleted successfully")
-    except Exception as e:
-        raise RuntimeError(f"Failed to delete collection: {str(e)}")
-
-
-def get_collection_info(client: weaviate.WeaviateClient):
-    """
-    Get information about the MarketingContent collection.
-    
-    Args:
-        client: Connected Weaviate client instance
-        
-    Returns:
-        dict: Collection information including count and schema
-    """
-    collection_name = config.MARKETING_CONTENT_COLLECTION
-    
-    if not client.collections.exists(collection_name):
-        return {"exists": False}
-    
-    try:
-        collection = client.collections.get(collection_name)
-        
-        # Get object count
-        aggregate_result = collection.aggregate.over_all(total_count=True)
-        count = aggregate_result.total_count
-        
-        return {
-            "exists": True,
-            "name": collection_name,
-            "count": count,
-        }
-    except Exception as e:
-        return {"exists": True, "error": str(e)}
+        exists = cur.fetchone()[0]
+        if not exists:
+            return {"exists": False}
+        cur.execute("SELECT count(*) FROM marketing_content")
+        count = cur.fetchone()[0]
+    return {"exists": True, "name": "marketing_content", "count": count}
 
 
 if __name__ == "__main__":
-    """CLI for schema management."""
     import sys
-    from src.weaviate_client import create_client, close_client
-    
+
     if len(sys.argv) < 2:
         print("Usage: python schema.py [create|delete|info]")
         sys.exit(1)
-    
+
     command = sys.argv[1].lower()
-    
-    client = create_client()
-    
+    conn = get_pool()
+
     try:
         if command == "create":
-            create_schema(client)
+            create_schema(conn)
         elif command == "delete":
             confirm = input("⚠ This will delete all data. Type 'yes' to confirm: ")
             if confirm.lower() == "yes":
-                delete_schema(client)
+                delete_schema(conn)
             else:
                 print("Cancelled.")
         elif command == "info":
-            info = get_collection_info(client)
-            print(f"\nCollection Info:")
+            info = get_collection_info(conn)
+            print(f"\nTable Info:")
             for key, value in info.items():
                 print(f"  {key}: {value}")
         else:
             print(f"Unknown command: {command}")
-            print("Available commands: create, delete, info")
+            sys.exit(1)
     finally:
-        close_client(client)
+        close()

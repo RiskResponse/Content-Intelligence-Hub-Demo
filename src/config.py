@@ -20,10 +20,18 @@ GCP_PROJECT_ID = os.getenv("GCP_PROJECT_ID", "content-intel-hub-prod")
 GCP_REGION = os.getenv("GCP_REGION", "us-central1")
 
 # ============================================================================
-# Weaviate Configuration
+# Database Configuration (Cloud SQL PostgreSQL + pgvector)
 # ============================================================================
-WEAVIATE_URL = os.getenv("WEAVIATE_URL")
-WEAVIATE_API_KEY = os.getenv("WEAVIATE_API_KEY")
+DATABASE_URL = os.getenv("DATABASE_URL")  # Full connection string for local dev
+DB_USER = os.getenv("DB_USER", "app_user")
+DB_PASSWORD = os.getenv("DB_PASSWORD")
+DB_NAME = os.getenv("DB_NAME", "content_intel_hub")
+DB_CONNECTION_NAME = os.getenv("DB_CONNECTION_NAME")  # Cloud SQL instance connection name
+
+# ============================================================================
+# Voyage AI Configuration (Embeddings)
+# ============================================================================
+VOYAGE_API_KEY = os.getenv("VOYAGE_API_KEY")
 
 # ============================================================================
 # OpenAI Configuration
@@ -45,9 +53,8 @@ MARKETING_CONTENT_COLLECTION = "MarketingContent"
 # ============================================================================
 # Embedding Configuration
 # ============================================================================
-# Weaviate native embeddings - Snowflake Arctic is the recommended model
-EMBEDDING_MODEL = "Snowflake/snowflake-arctic-embed-m-v1.5"
-EMBEDDING_DIMENSIONS = 768  # Arctic-m uses 768 dimensions
+EMBEDDING_MODEL = "voyage-3-lite"
+EMBEDDING_DIMENSIONS = 512
 
 # ============================================================================
 # LLM Configuration
@@ -72,21 +79,28 @@ DEBUG_MODE = os.getenv("DEBUG_MODE", "false").lower() == "true"
 def validate_config():
     """Validate that all required environment variables are set."""
     required_vars = {
-        "WEAVIATE_URL": WEAVIATE_URL,
-        "WEAVIATE_API_KEY": WEAVIATE_API_KEY,
         "OPENAI_API_KEY": OPENAI_API_KEY,
         "AUTH_SECRET_KEY": AUTH_SECRET_KEY,
+        "VOYAGE_API_KEY": VOYAGE_API_KEY,
     }
-    
+
+    # Need either DATABASE_URL or DB_CONNECTION_NAME + DB_PASSWORD
+    if not DATABASE_URL and not (DB_CONNECTION_NAME and DB_PASSWORD):
+        raise ValueError(
+            "Database connection required. Set either:\n"
+            "  - DATABASE_URL (for local development)\n"
+            "  - DB_CONNECTION_NAME + DB_PASSWORD (for Cloud SQL)"
+        )
+
     missing = [key for key, value in required_vars.items() if not value]
-    
+
     if missing:
         raise ValueError(
             f"Missing required environment variables: {', '.join(missing)}\n"
             "For local development: Create a .env file based on .env.example\n"
             "For Cloud Run: Ensure secrets are configured correctly"
         )
-    
+
     return True
 
 
@@ -102,7 +116,8 @@ def get_config_summary() -> dict:
         "app_version": APP_VERSION,
         "gcp_project": GCP_PROJECT_ID,
         "gcp_region": GCP_REGION,
-        "weaviate_url": WEAVIATE_URL[:30] + "..." if WEAVIATE_URL else None,
+        "database": DB_NAME,
+        "db_connection": DB_CONNECTION_NAME[:30] + "..." if DB_CONNECTION_NAME else "local",
         "collection": MARKETING_CONTENT_COLLECTION,
         "llm_model": LLM_MODEL,
         "embedding_model": EMBEDDING_MODEL,

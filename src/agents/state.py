@@ -28,7 +28,7 @@ class RepurposeState(TypedDict):
     custom_instructions: Dict[str, str]  # Format-specific custom instructions
     
     # Fetched data
-    source_content: Dict[str, Any]  # Full source content from Weaviate
+    source_content: Dict[str, Any]  # Full source content from database
     similar_content: List[Dict[str, Any]]  # Similar content for context
     
     # Analysis results
