@@ -74,3 +74,38 @@ def test_get_content_by_id_returns_none_for_missing(mock_conn):
     from src.search import get_content_by_id
     result = get_content_by_id(conn, "nonexistent")
     assert result is None
+
+
+def test_get_top_performers_returns_sorted_list(mock_conn):
+    """get_top_performers() returns items sorted by performance_score desc."""
+    conn, cursor = mock_conn
+    cursor.fetchall.return_value = [
+        {
+            "id": "aaa", "title": "Top", "body": "B", "summary": "S",
+            "content_type": "blog", "persona": "cto", "funnel_stage": "awareness",
+            "channel": "website", "topics": [], "performance_score": 95,
+            "url": "", "created_at": None,
+        },
+        {
+            "id": "bbb", "title": "Second", "body": "B", "summary": "S",
+            "content_type": "email", "persona": "cfo", "funnel_stage": "decision",
+            "channel": "email", "topics": [], "performance_score": 88,
+            "url": "", "created_at": None,
+        },
+    ]
+
+    from src.search import get_top_performers
+    results = get_top_performers(conn, limit=5)
+    assert len(results) == 2
+    assert results[0]["uuid"] == "aaa"
+    assert results[0]["performance_score"] == 95
+
+
+def test_get_avg_performance_returns_number(mock_conn):
+    """get_avg_performance() returns average score as a float."""
+    conn, cursor = mock_conn
+    cursor.fetchone.return_value = {"avg": 72.5}
+
+    from src.search import get_avg_performance
+    result = get_avg_performance(conn)
+    assert result == 72.5

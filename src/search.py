@@ -210,3 +210,17 @@ def get_content_stats(conn) -> Dict[str, Any]:
             }
 
     return stats
+
+
+def get_top_performers(conn, limit: int = 5) -> List[Dict[str, Any]]:
+    """Return top content items sorted by performance_score descending."""
+    sql = f"""
+        SELECT {_COLUMNS}
+        FROM marketing_content
+        ORDER BY performance_score DESC NULLS LAST
+        LIMIT %s
+    """
+    with conn.cursor() as cur:
+        cur.execute(sql, [limit])
+        rows = cur.fetchall()
+    return [_row_to_dict(row) for row in rows]
