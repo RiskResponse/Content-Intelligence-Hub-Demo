@@ -30,6 +30,20 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
+# Reduce visual weight of tertiary card buttons
+st.markdown("""
+<style>
+    button[kind="tertiary"] {
+        font-size: 0.75em;
+        opacity: 0.5;
+        padding: 2px 0;
+    }
+    button[kind="tertiary"]:hover {
+        opacity: 1;
+    }
+</style>
+""", unsafe_allow_html=True)
+
 # ── Content type color map ────────────────────────────────────────────────
 TYPE_COLORS = {
     "blog": "#3b82f6",
@@ -116,10 +130,11 @@ def render_content_card(item: dict, key_prefix: str = "card"):
         border: 1px solid #374151;
         border-radius: 8px;
         padding: 16px;
-        margin-bottom: 4px;
+        margin-bottom: 0px;
         display: flex;
         gap: 16px;
         align-items: flex-start;
+        cursor: pointer;
     ">
         <div style="
             background: {color}22;
@@ -146,8 +161,9 @@ def render_content_card(item: dict, key_prefix: str = "card"):
     """
     st.markdown(card_html, unsafe_allow_html=True)
 
+    # Hidden-label button for click handling (Streamlit requires a widget for interaction)
     if st.button(
-        item.get("title", "View")[:60],
+        "Open",
         key=f"{key_prefix}_{item['uuid']}",
         use_container_width=True,
         type="tertiary",
